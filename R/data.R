@@ -39,7 +39,7 @@ latest_rtt_file <- function(
     (\(x) x[grepl("^[0-9]{4}-[0-9]{2}", names(x))])() |>
     (\(x) x[!grepl("xls$", x)])() |>
     head(1) |>
-    (\(x) obtain_links(x))() |>
+    obtain_links() |>
     (\(x) x[grepl("zip$", x)])() |>
     head(1)
 
@@ -214,29 +214,31 @@ get_rtt_data <- function(
     cat("Downloading data...\n")
   }
 
-  # download the files into a temporary location
-  csv_files <- zip_files |>
-    purrr::imap_chr(
-      ~ download_unzip_files(.x),
-      .progress = show_progress
-    )
+  # download the zip files (concurrently) into a temporary location
+  zip_paths <- download_files(zip_files)
 
   # update on progress
   if (show_progress == TRUE) {
     cat("Reading and tidying data...\n")
   }
 
-  # read in and tidy the files
+  # unzip, read in and tidy the files one at a time, so only one month of
+  # uncompressed data is held at once
   df <- purrr::map(
-    .x = csv_files,
-    .f = ~ tidy_file(
-      csv_filepath = .x,
-      trust_parent_codes = trust_parent_codes,
-      commissioner_parent_codes = commissioner_parent_codes,
-      commissioner_org_codes = commissioner_org_codes,
-      trust_codes = trust_codes,
-      specialty_codes = specialty_codes
-    ),
+    .x = zip_paths,
+    .f = function(zip_path) {
+      csv_filepath <- unzip_file(zip_path)
+      unlink(zip_path)
+
+      tidy_file(
+        csv_filepath = csv_filepath,
+        trust_parent_codes = trust_parent_codes,
+        commissioner_parent_codes = commissioner_parent_codes,
+        commissioner_org_codes = commissioner_org_codes,
+        trust_codes = trust_codes,
+        specialty_codes = specialty_codes
+      )
+    },
     .progress = show_progress
   ) |>
     purrr::list_rbind()
@@ -260,12 +262,11 @@ get_rtt_data <- function(
 #'   eg "R1A" is  Herefordshire and Worcestershire Health and Care NHS Trust
 #' @param specialty_codes character; vector of specialty codes to filter for (optional);
 #'   eg "C_999" is "Total" specialties
-#' @importFrom data.table fread fcase
+#' @importFrom data.table fread
 #' @importFrom dtplyr lazy_dt
-#' @importFrom dplyr select mutate summarise left_join join_by starts_with
-#'   distinct as_tibble filter union any_of
+#' @importFrom dplyr select mutate summarise filter rename distinct bind_rows
+#'   as_tibble all_of any_of if_else compute across
 #' @importFrom tidyr pivot_longer
-#' @importFrom lubridate ceiling_date month year
 #' @importFrom rlang .data
 #' @return a tidy tibble
 tidy_file <- function(
@@ -276,26 +277,28 @@ tidy_file <- function(
   trust_codes = NULL,
   specialty_codes = NULL
 ) {
+  key_cols <- c(
+    "trust_parent_org_code",
+    "commissioner_parent_org_code",
+    "commissioner_org_code",
+    "trust",
+    "specialty"
+  )
+  output_cols <- c(key_cols, "period", "months_waited", "type", "value")
+
+  # identify the columns required and the reporting period, then read only
+  # those columns (skipping any title rows above the header in older files)
+  layout <- rtt_csv_layout(csv_filepath)
+
   rtt <- data.table::fread(
     input = csv_filepath,
+    skip = rtt_header_marker,
+    select = c(unname(layout$select), layout$gt),
     na.strings = ""
   ) |>
-    chop_top_off_data() |>
-    make_period_field() |>
-    adjust_treatment_function_field_name() |>
-    lazy_dt() |>
-    dplyr::select(
-      period = any_of(c("Period", "Period Name")),
-      trust_parent_org_code = "Provider Parent Org Code",
-      commissioner_parent_org_code = "Commissioner Parent Org Code",
-      commissioner_org_code = "Commissioner Org Code",
-      trust = "Provider Org Code",
-      specialty = "Treatment Function Code",
-      type = "RTT Part Description",
-      starts_with("Gt"), # only includes pathways with known clock starts
-      total_all = "Total All"
-    ) |>
-    filter(
+    dtplyr::lazy_dt() |>
+    dplyr::rename(dplyr::all_of(layout$select)) |>
+    dplyr::filter(
       .data$type %in%
         c(
           "Completed Pathways For Admitted Patients",
@@ -304,177 +307,99 @@ tidy_file <- function(
           "New RTT Periods - All Patients"
         ),
       .data$commissioner_org_code != "NONC"
-    ) |>
-    dplyr::mutate(
-      type = data.table::fcase(
-        .data$type == "Incomplete Pathways",
-        "Incomplete",
-        .data$type == "New RTT Periods - All Patients",
-        "Referrals",
-        .data$type %in%
-          c(
-            "Completed Pathways For Admitted Patients",
-            "Completed Pathways For Non-Admitted Patients"
-          ),
-        "Complete"
-      )
     )
 
-  if (!is.null(trust_parent_codes)) {
-    rtt <- rtt |>
-      dplyr::filter(
-        .data$trust_parent_org_code %in% trust_parent_codes
-      )
+  code_filters <- list(
+    trust_parent_org_code = trust_parent_codes,
+    commissioner_parent_org_code = commissioner_parent_codes,
+    commissioner_org_code = commissioner_org_codes,
+    trust = trust_codes,
+    specialty = specialty_codes
+  )
+
+  for (field in names(code_filters)) {
+    codes <- code_filters[[field]]
+    if (!is.null(codes)) {
+      rtt <- rtt |>
+        dplyr::filter(
+          .data[[field]] %in% codes
+        )
+    }
   }
 
-  if (!is.null(commissioner_parent_codes)) {
-    rtt <- rtt |>
-      dplyr::filter(
-        .data$commissioner_parent_org_code %in% commissioner_parent_codes
-      )
-  }
-
-  if (!is.null(commissioner_org_codes)) {
-    rtt <- rtt |>
-      dplyr::filter(
-        .data$commissioner_org_code %in% commissioner_org_codes
-      )
-  }
-
-  if (!is.null(trust_codes)) {
-    rtt <- rtt |>
-      dplyr::filter(
-        .data$trust %in% trust_codes
-      )
-  }
-
-  if (!is.null(specialty_codes)) {
-    rtt <- rtt |>
-      dplyr::filter(
-        .data$specialty %in% specialty_codes
-      )
-  }
-
-  mnth <- unique(dplyr::as_tibble(rtt)[["period"]])
+  rtt <- rtt |>
+    dplyr::mutate(
+      period = layout$period
+    ) |>
+    dplyr::compute()
 
   referrals <- rtt |>
     filter(
-      .data$type == "Referrals"
+      .data$type == "New RTT Periods - All Patients"
     ) |>
     mutate(
       months_waited = "<1",
-      total_all = as.numeric(.data$total_all)
+      type = "Referrals",
+      value = as.numeric(.data$total_all)
     ) |>
     select(
-      "trust_parent_org_code",
-      "commissioner_parent_org_code",
-      "commissioner_org_code",
-      "trust",
-      "specialty",
-      "period",
-      "months_waited",
-      "type",
-      value = "total_all"
-    )
+      dplyr::all_of(output_cols)
+    ) |>
+    # remove duplicate records
+    dplyr::distinct() |>
+    dplyr::as_tibble()
+
+  # each weekly column is attributed to one or two months_waited bins
+  # according to the number of days of that week falling in each month
+  week_weights <- rtt_week_weights(
+    gt_cols = layout$gt,
+    period = layout$period
+  )
 
   compl_incompl <- rtt |>
     filter(
-      .data$type != "Referrals"
+      .data$type != "New RTT Periods - All Patients"
+    ) |>
+    mutate(
+      type = dplyr::if_else(
+        .data$type == "Incomplete Pathways",
+        "Incomplete",
+        "Complete"
+      )
     ) |>
     # aggregate the non-admitted and admitted pathways
     dplyr::summarise(
       across(
-        starts_with("Gt"),
+        dplyr::all_of(layout$gt),
         ~ sum(.x, na.rm = TRUE)
       ),
-      .by = c(
-        "period",
-        "trust_parent_org_code",
-        "commissioner_parent_org_code",
-        "commissioner_org_code",
-        "trust",
-        "specialty",
-        "type"
-      )
+      .by = c(dplyr::all_of(key_cols), "period", "type")
+    ) |>
+    # convert the weekly counts into counts by months waited
+    dplyr::mutate(
+      !!!rtt_bin_expressions(week_weights),
+      .keep = "unused"
     ) |>
     tidyr::pivot_longer(
-      cols = !c(
-        "trust_parent_org_code",
-        "commissioner_parent_org_code",
-        "commissioner_org_code",
-        "trust",
-        "specialty",
-        "type",
-        "period"
-      ),
-      names_to = "weeks_waited",
+      cols = dplyr::any_of(months_waited_levels),
+      names_to = "months_waited",
       values_to = "value"
     ) |>
-    dplyr::mutate(
-      # extract the first number from the weeks waited string
-      fewest_weeks_waited = parse_first_number(.data$weeks_waited),
-      # calculate the end date of the week relative to the end of the month for
-      # the reporting period
-      week_end = (lubridate::ceiling_date(
-        x = mnth,
-        unit = "months"
-      ) -
-        1) -
-        (7 * .data$fewest_weeks_waited)
-    ) |>
     dplyr::as_tibble()
 
-  monthly_proportions <- compl_incompl |>
-    dplyr::distinct(.data$week_end) |>
-    dplyr::pull(.data$week_end) |>
-    month_attribution_lkp() |>
-    dplyr::mutate(
-      months_waited = (lubridate::month(mnth) -
-        lubridate::month(.data$wait_start_month)) +
-        (12 *
-          (lubridate::year(mnth) -
-            lubridate::year(.data$wait_start_month))),
-      months_waited = dplyr::case_when(
-        .data$months_waited == 0 ~ "<1",
-        .data$months_waited >= 24 ~ "24+",
-        .default = paste(
-          .data$months_waited,
-          .data$months_waited + 1,
-          sep = "-"
-        )
-      ),
+  rtt <- dplyr::bind_rows(
+    compl_incompl,
+    referrals
+  ) |>
+    mutate(
       months_waited = factor(
         .data$months_waited,
-        levels = c("<1", paste(0:23, 1:24, sep = "-"), "24+")
+        levels = months_waited_levels
       )
+    ) |>
+    select(
+      dplyr::all_of(output_cols)
     )
-
-  rtt <- compl_incompl |>
-    dtplyr::lazy_dt() |>
-    dplyr::left_join(
-      monthly_proportions,
-      by = "week_end"
-    ) |>
-    dplyr::summarise(
-      value = sum(.data$value * .data$month_weight, na.rm = TRUE),
-      .by = c(
-        "trust_parent_org_code",
-        "commissioner_parent_org_code",
-        "commissioner_org_code",
-        "trust",
-        "specialty",
-        "period",
-        "months_waited",
-        "type"
-      )
-    ) |>
-    mutate(
-      period = as.Date(.data$period)
-    ) |>
-    dplyr::union(
-      referrals
-    ) |>
-    dplyr::as_tibble()
 
   if (basename(dirname(csv_filepath)) != "sheets") {
     unlink(csv_filepath)
