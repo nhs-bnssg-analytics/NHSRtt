@@ -91,7 +91,6 @@ download_unzip_files <- function(zip_url) {
 #' Download several files concurrently
 #'
 #' @param urls character; urls of files to download
-#' @importFrom utils download.file
 #' @return character vector of temporary file paths, in the same order as
 #'   `urls`
 #' @noRd
@@ -105,7 +104,7 @@ download_files <- function(urls) {
 
   if (length(urls) > 0) {
     # with libcurl, a vector of urls is downloaded simultaneously
-    download.file(
+    utils::download.file(
       url = unname(urls),
       destfile = destfiles,
       method = "libcurl",
@@ -120,16 +119,15 @@ download_files <- function(urls) {
 #' Extract the contents of a zip file into the temporary directory
 #'
 #' @param zip_path string; path to a local zip file
-#' @importFrom utils unzip
 #' @return file path(s) of the extracted files
 #' @noRd
 unzip_file <- function(zip_path) {
-  zipped_files <- unzip(
+  zipped_files <- utils::unzip(
     zipfile = zip_path,
     list = TRUE
   )[["Name"]]
 
-  extracted_files <- unzip(
+  extracted_files <- utils::unzip(
     zipfile = zip_path,
     files = zipped_files,
     exdir = tempdir()
@@ -152,7 +150,6 @@ months_waited_levels <- c("<1", paste(0:23, 1:24, sep = "-"), "24+")
 #' Inspect the layout of an RTT csv file without reading all of it
 #'
 #' @param csv_filepath string; file path to the csv file
-#' @importFrom data.table fread
 #' @return list containing `select`, a named character vector mapping the
 #'   output field names to the names of the source columns required, `gt`,
 #'   the names of the weekly count columns, and `period`, the date of the
@@ -201,8 +198,6 @@ rtt_csv_layout <- function(csv_filepath) {
 #' @param gt_cols character; names of the weekly count columns, eg "Gt 01 To 02
 #'   Weeks SUM 1"
 #' @param period date; the first day of the reporting month
-#' @importFrom dplyr tibble mutate case_when inner_join summarise
-#' @importFrom lubridate ceiling_date month year
 #' @importFrom rlang .data
 #' @return a tibble with fields for gt (the weekly column name), months_waited
 #'   and month_weight (the proportion of that week's count that is attributed

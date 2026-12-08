@@ -262,11 +262,6 @@ get_rtt_data <- function(
 #'   eg "R1A" is  Herefordshire and Worcestershire Health and Care NHS Trust
 #' @param specialty_codes character; vector of specialty codes to filter for (optional);
 #'   eg "C_999" is "Total" specialties
-#' @importFrom data.table fread
-#' @importFrom dtplyr lazy_dt
-#' @importFrom dplyr select mutate summarise filter rename distinct bind_rows
-#'   as_tibble all_of any_of if_else compute across
-#' @importFrom tidyr pivot_longer
 #' @importFrom rlang .data
 #' @return a tidy tibble
 tidy_file <- function(
@@ -334,15 +329,15 @@ tidy_file <- function(
     dplyr::compute()
 
   referrals <- rtt |>
-    filter(
+    dplyr::filter(
       .data$type == "New RTT Periods - All Patients"
     ) |>
-    mutate(
+    dplyr::mutate(
       months_waited = "<1",
       type = "Referrals",
       value = as.numeric(.data$total_all)
     ) |>
-    select(
+    dplyr::select(
       dplyr::all_of(output_cols)
     ) |>
     # remove duplicate records
@@ -357,10 +352,10 @@ tidy_file <- function(
   )
 
   compl_incompl <- rtt |>
-    filter(
+    dplyr::filter(
       .data$type != "New RTT Periods - All Patients"
     ) |>
-    mutate(
+    dplyr::mutate(
       type = dplyr::if_else(
         .data$type == "Incomplete Pathways",
         "Incomplete",
@@ -369,7 +364,7 @@ tidy_file <- function(
     ) |>
     # aggregate the non-admitted and admitted pathways
     dplyr::summarise(
-      across(
+      dplyr::across(
         dplyr::all_of(layout$gt),
         ~ sum(.x, na.rm = TRUE)
       ),
@@ -391,13 +386,13 @@ tidy_file <- function(
     compl_incompl,
     referrals
   ) |>
-    mutate(
+    dplyr::mutate(
       months_waited = factor(
         .data$months_waited,
         levels = months_waited_levels
       )
     ) |>
-    select(
+    dplyr::select(
       dplyr::all_of(output_cols)
     )
 
