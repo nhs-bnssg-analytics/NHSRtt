@@ -161,9 +161,10 @@ rtt_csv_layout <- function(csv_filepath) {
     skip = rtt_header_marker,
     nrows = 5,
     na.strings = ""
-  ) |>
-    adjust_treatment_function_field_name()
+  )
 
+  # use the source column names, as these are what fread will select from;
+  # older files only have "Treatment Function Name" (which holds the codes)
   nms <- names(peek)
   period_name <- grep("^Period", nms, value = TRUE)
   period_cols <- intersect(c(period_name, "Year"), nms)

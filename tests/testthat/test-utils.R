@@ -663,3 +663,254 @@ test_that("adjust_treatment_function_field_name changes Name to Code if name isn
 
   expect_equal(names(result), "Treatment Function Code")
 })
+
+
+# download_files ----------------------------------------------------------
+
+test_that("download_files returns an empty vector for no urls", {
+  expect_identical(download_files(character(0)), character(0))
+})
+
+test_that("download_files downloads each url to its own file, in order", {
+  src <- c(
+    withr::local_tempfile(lines = "first", fileext = ".txt"),
+    withr::local_tempfile(lines = "second", fileext = ".txt")
+  )
+  urls <- paste0("file://", normalizePath(src))
+
+  result <- download_files(urls)
+  withr::defer(unlink(result))
+
+  expect_type(result, "character")
+  expect_length(result, 2)
+  expect_false(anyDuplicated(result) > 0)
+  expect_true(all(grepl("\\.zip$", result)))
+  expect_true(all(file.exists(result)))
+  expect_identical(readLines(result[1]), "first")
+  expect_identical(readLines(result[2]), "second")
+})
+
+test_that("download_files drops names from urls", {
+  src <- withr::local_tempfile(lines = "x")
+  result <- download_files(c(a = paste0("file://", normalizePath(src))))
+  withr::defer(unlink(result))
+
+  expect_null(names(result))
+})
+
+
+# unzip_file --------------------------------------------------------------
+
+test_that("unzip_file extracts all files and returns their paths", {
+  skip_if(Sys.which("zip") == "", "zip utility not available")
+
+  src_dir <- withr::local_tempdir()
+  writeLines("a", file.path(src_dir, "unzip_test_a.csv"))
+  writeLines("b", file.path(src_dir, "unzip_test_b.csv"))
+
+  zip_path <- withr::local_tempfile(fileext = ".zip")
+  withr::with_dir(
+    src_dir,
+    utils::zip(
+      zip_path,
+      files = c("unzip_test_a.csv", "unzip_test_b.csv"),
+      flags = "-q"
+    )
+  )
+
+  result <- unzip_file(zip_path)
+  withr::defer(unlink(result))
+
+  expect_length(result, 2)
+  expect_setequal(basename(result), c("unzip_test_a.csv", "unzip_test_b.csv"))
+  expect_true(all(normalizePath(dirname(result)) == normalizePath(tempdir())))
+  expect_identical(readLines(result[basename(result) == "unzip_test_a.csv"]), "a")
+  expect_identical(readLines(result[basename(result) == "unzip_test_b.csv"]), "b")
+})
+
+
+# rtt_csv_layout ----------------------------------------------------------
+
+test_that("rtt_csv_layout identifies columns and period for a current file", {
+  layout <- rtt_csv_layout(test_sheet("20241130-RTT-November-2024-RBD.csv"))
+
+  expect_named(layout, c("select", "gt", "period"))
+  expect_identical(
+    layout$select,
+    c(
+      trust_parent_org_code = "Provider Parent Org Code",
+      commissioner_parent_org_code = "Commissioner Parent Org Code",
+      commissioner_org_code = "Commissioner Org Code",
+      trust = "Provider Org Code",
+      specialty = "Treatment Function Code",
+      type = "RTT Part Description",
+      total_all = "Total All"
+    )
+  )
+  expect_length(layout$gt, 105)
+  expect_identical(layout$gt[1], "Gt 00 To 01 Weeks SUM 1")
+  expect_true(all(grepl("^Gt", layout$gt)))
+  expect_identical(layout$period, as.Date("2024-11-01"))
+})
+
+test_that("rtt_csv_layout handles older files with title rows, Year and no Treatment Function Code", {
+  src <- read.csv(
+    test_sheet("20241130-RTT-November-2024-RBD.csv"),
+    check.names = FALSE
+  )[1:3, ]
+  src$Period <- "February"
+  src$Year <- "2016/17"
+  src[["Treatment Function Code"]] <- NULL
+
+  f <- withr::local_tempfile(fileext = ".csv")
+  writeLines(c("Referral to Treatment statistics,,", "Title row,,", ""), f)
+  data.table::fwrite(src, f, append = TRUE, col.names = TRUE)
+
+  layout <- rtt_csv_layout(f)
+
+  # the column that fread must select is the one present in the file
+  expect_identical(layout$select[["specialty"]], "Treatment Function Name")
+  expect_length(layout$gt, 105)
+  expect_identical(layout$period, as.Date("2017-02-01"))
+})
+
+test_that("tidy_file works on files without a Treatment Function Code column", {
+  src <- read.csv(
+    test_sheet("20241130-RTT-November-2024-RBD.csv"),
+    check.names = FALSE
+  )
+  f_code <- withr::local_tempfile(fileext = ".csv")
+  data.table::fwrite(src, f_code)
+
+  # older files hold the codes in a column called "Treatment Function Name"
+  src[["Treatment Function Name"]] <- src[["Treatment Function Code"]]
+  src[["Treatment Function Code"]] <- NULL
+  f <- withr::local_tempfile(fileext = ".csv")
+  data.table::fwrite(src, f)
+
+  expected <- tidy_file(f_code) |>
+    dplyr::arrange(dplyr::across(dplyr::everything()))
+  result <- tidy_file(f) |>
+    dplyr::arrange(dplyr::across(dplyr::everything()))
+
+  expect_equal(result, expected)
+})
+
+
+# rtt_week_weights --------------------------------------------------------
+
+test_that("rtt_week_weights distributes each weekly column fully across months", {
+  layout <- rtt_csv_layout(test_sheet("20241130-RTT-November-2024-RBD.csv"))
+  weights <- rtt_week_weights(layout$gt, layout$period)
+
+  expect_named(weights, c("gt", "months_waited", "month_weight"))
+  expect_setequal(unique(weights$gt), layout$gt)
+  expect_true(all(weights$month_weight > 0 & weights$month_weight <= 1))
+  expect_true(all(weights$months_waited %in% months_waited_levels))
+
+  totals <- weights |>
+    dplyr::summarise(total = sum(month_weight), .by = "gt")
+  expect_equal(totals$total, rep(1, nrow(totals)))
+
+  # no duplicate gt/months_waited combinations
+  expect_equal(nrow(dplyr::distinct(weights, gt, months_waited)), nrow(weights))
+})
+
+test_that("rtt_week_weights attributes weeks to the correct months for November 2024", {
+  gt <- c(
+    "Gt 00 To 01 Weeks SUM 1",
+    "Gt 04 To 05 Weeks SUM 1",
+    "Gt 08 To 09 Weeks SUM 1",
+    "Gt 104 Weeks SUM 1"
+  )
+  weights <- rtt_week_weights(gt, as.Date("2024-11-01")) |>
+    dplyr::arrange(gt, months_waited)
+
+  # month end is 30 Nov; week 4 ends 2 Nov (2 days in Nov, 5 in Oct), week 8
+  # ends 5 Oct (5 days in Oct, 2 in Sep) and week 104 ends 3 Dec 2022 (3 days
+  # in Dec 2022, 4 in Nov 2022, which is 24+ months)
+  expected <- dplyr::tibble(
+    gt = c(
+      "Gt 00 To 01 Weeks SUM 1",
+      "Gt 04 To 05 Weeks SUM 1",
+      "Gt 04 To 05 Weeks SUM 1",
+      "Gt 08 To 09 Weeks SUM 1",
+      "Gt 08 To 09 Weeks SUM 1",
+      "Gt 104 Weeks SUM 1",
+      "Gt 104 Weeks SUM 1"
+    ),
+    months_waited = c("<1", "1-2", "<1", "1-2", "2-3", "23-24", "24+"),
+    month_weight = c(1, 5 / 7, 2 / 7, 5 / 7, 2 / 7, 3 / 7, 4 / 7)
+  ) |>
+    dplyr::arrange(gt, months_waited)
+
+  expect_equal(weights, expected)
+})
+
+test_that("rtt_week_weights handles a reporting period that crosses a year end", {
+  weights <- rtt_week_weights("Gt 01 To 02 Weeks SUM 1", as.Date("2025-01-01"))
+
+  # week ends 24 Jan, entirely within January
+  expect_equal(weights$months_waited, "<1")
+  expect_equal(weights$month_weight, 1)
+
+  weights <- rtt_week_weights("Gt 05 To 06 Weeks SUM 1", as.Date("2025-01-01"))
+
+  # week ends 27 Dec 2024, entirely within December
+  expect_equal(weights$months_waited, "1-2")
+  expect_equal(weights$month_weight, 1)
+})
+
+
+# rtt_bin_expressions -----------------------------------------------------
+
+test_that("rtt_bin_expressions builds weighted sums ordered by months_waited", {
+  weights <- dplyr::tibble(
+    gt = c("a", "b", "c", "d"),
+    months_waited = c("1-2", "<1", "1-2", "24+"),
+    month_weight = c(0.5, 1, 1, 0.25)
+  )
+
+  exprs <- rtt_bin_expressions(weights)
+
+  expect_type(exprs, "list")
+  expect_named(exprs, c("<1", "1-2", "24+"))
+  expect_identical(exprs[["<1"]], quote(b * 1))
+  expect_identical(exprs[["1-2"]], quote(a * 0.5 + c * 1))
+  expect_identical(exprs[["24+"]], quote(d * 0.25))
+})
+
+test_that("rtt_bin_expressions evaluate to the weighted sums in mutate", {
+  weights <- dplyr::tibble(
+    gt = c("Gt 00 To 01 Weeks SUM 1", "Gt 01 To 02 Weeks SUM 1", "Gt 01 To 02 Weeks SUM 1"),
+    months_waited = c("<1", "<1", "1-2"),
+    month_weight = c(1, 0.25, 0.75)
+  )
+  df <- dplyr::tibble(
+    `Gt 00 To 01 Weeks SUM 1` = c(10, 2),
+    `Gt 01 To 02 Weeks SUM 1` = c(4, 8)
+  )
+
+  result <- dplyr::mutate(df, !!!rtt_bin_expressions(weights))
+
+  expect_equal(result[["<1"]], c(10 + 1, 2 + 2))
+  expect_equal(result[["1-2"]], c(3, 6))
+})
+
+test_that("rtt_bin_expressions preserves column totals on the fixture file", {
+  layout <- rtt_csv_layout(test_sheet("20241130-RTT-November-2024-RBD.csv"))
+  weights <- rtt_week_weights(layout$gt, layout$period)
+  df <- data.table::fread(
+    test_sheet("20241130-RTT-November-2024-RBD.csv"),
+    select = layout$gt
+  )
+
+  exprs <- rtt_bin_expressions(weights)
+  binned <- dplyr::transmute(df, !!!exprs)
+
+  expect_named(binned, intersect(months_waited_levels, weights$months_waited))
+  expect_equal(
+    rowSums(binned, na.rm = TRUE),
+    rowSums(df, na.rm = TRUE)
+  )
+})
