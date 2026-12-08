@@ -28,24 +28,6 @@ latest_rtt_date <- function(
   return(latest_date)
 }
 
-#' Returns the url for the latest available file
-#'
-#' @inheritParams get_rtt_data
-#' @importFrom utils head
-latest_rtt_file <- function(
-  url = "https://www.england.nhs.uk/statistics/statistical-work-areas/rtt-waiting-times/"
-) {
-  latest_file <- obtain_links(url) |>
-    (\(x) x[grepl("^[0-9]{4}-[0-9]{2}", names(x))])() |>
-    (\(x) x[!grepl("xls$", x)])() |>
-    head(1) |>
-    obtain_links() |>
-    (\(x) x[grepl("zip$", x)])() |>
-    head(1)
-
-  return(latest_file)
-}
-
 #' Returns a table of organisations and how they map to one another from the
 #' latest available RTT file
 #'
@@ -190,23 +172,10 @@ get_rtt_data <- function(
     year_end <- year_end + 1
   }
 
-  annual_urls <- obtain_links(url) |>
-    (\(x) x[grepl("^[0-9]{4}-[0-9]{2}", names(x))])() |>
-    (\(x) x[!grepl("xls$", x)])() |>
-    (\(x) x[as.numeric(substr(names(x), 1, 4)) >= year_start])() |>
-    (\(x) x[as.numeric(substr(names(x), 6, 7)) <= year_end])()
-
-  zip_files <- purrr::map(
-    annual_urls,
-    obtain_links
-  ) |>
-    unlist() |>
-    (function(x) x[grepl("zip$", x)])() |>
-    # remove the latest version which is duplicated
-    (\(x) x[!duplicated(x)])()
+  zip_files <- rtt_zip_links(url, year_start, year_end)
 
   # filter for dates
-  dts <- as.Date(paste0("01", extract_monyr(names(zip_files))), "%d%b%y")
+  dts <- monyr_to_date(names(zip_files))
   zip_files <- zip_files[dplyr::between(dts, date_start, date_end)]
 
   # update on progress

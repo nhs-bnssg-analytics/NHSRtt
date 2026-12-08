@@ -22,14 +22,14 @@ Depends: R (>= 4.1)
 Imports:
     dplyr,
     dtplyr,
+    httr2 (>= 1.0.0),
     lpSolve,
     lubridate,
     purrr,
     data.table,
     rlang,
     rvest,
-    tidyr,
-    xml2
+    tidyr
 Suggests:
     forecast,
     gganimate,
