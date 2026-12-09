@@ -1,94 +1,134 @@
-# url processing ----------------------------------------------------------
-
-#' Identify links within a given url
-#'
-#' @param url string; url of interest to identify the urls within
-#'
-#' @return named vector with urls linked to within the provided url
-#' @importFrom xml2 read_html
-#' @importFrom rvest html_elements html_attr html_text
-#' @importFrom stats setNames
-#'
-
-obtain_links <- function(url) {
-  url_html <- xml2::read_html(url)
-
-  links <- url_html |>
-    rvest::html_elements("a") |>
-    rvest::html_attr("href")
-
-  link_text <- url_html |>
-    rvest::html_elements("a") |>
-    rvest::html_text() |>
-    trimws()
-
-  links <- stats::setNames(
-    links,
-    nm = link_text
-  )
-
-  return(links)
-}
-
-#' Subset mmmyy from a string
-#'
-#' @param x the string
-#'
-#' @return subsetted string in the format "mmmyy"
-#' @noRd
-extract_monyr <- function(x) {
-  start_character <- regexpr(
-    pattern = "[[:alpha:]]{3}[[:digit:]]{2}",
-    text = x
-  ) |>
-    as.numeric()
-
-  monyr <- substr(
-    x,
-    start_character,
-    start_character + 4
-  )
-
-  return(monyr)
-}
-
-
-#' @param zip_url string; url of zip file for downloading and unzipping
-#' @importFrom dplyr pull
-#' @importFrom utils download.file unzip
-#' @importFrom rlang .data
-#' @return file path location of the csv file stored in the zip file
-#' @noRd
-download_unzip_files <- function(zip_url) {
-  # if (!isTRUE(file.info(directory)$isdir))
-  #   dir.create(directory, recursive = TRUE)
-  temporary_directory <- tempdir()
-  temp <- tempfile()
-
-  download.file(
-    zip_url,
-    temp,
-    quiet = TRUE
-  )
-
-  zipped_files <- unzip(
-    zipfile = temp,
-    list = TRUE
-  ) |>
-    dplyr::pull(.data$Name)
-
-  extracted_files <- unzip(
-    zipfile = temp,
-    files = zipped_files,
-    exdir = temporary_directory
-  )
-
-  unlink(temp)
-
-  return(extracted_files)
-}
-
 # data processing ---------------------------------------------------------
+
+#' Text found in the header row of every RTT csv file. Older files have title
+#' rows above the header, so this is used to locate the start of the table
+#' @noRd
+rtt_header_marker <- "Provider Parent Org Code"
+
+#' Levels for the months_waited field
+#' @noRd
+months_waited_levels <- c("<1", paste(0:23, 1:24, sep = "-"), "24+")
+
+#' Inspect the layout of an RTT csv file without reading all of it
+#'
+#' @param csv_filepath string; file path to the csv file
+#' @return list containing `select`, a named character vector mapping the
+#'   output field names to the names of the source columns required, `gt`,
+#'   the names of the weekly count columns, and `period`, the date of the
+#'   reporting period
+#' @noRd
+rtt_csv_layout <- function(csv_filepath) {
+  peek <- data.table::fread(
+    input = csv_filepath,
+    skip = rtt_header_marker,
+    nrows = 5,
+    na.strings = ""
+  )
+
+  # use the source column names, as these are what fread will select from;
+  # older files only have "Treatment Function Name" (which holds the codes)
+  nms <- names(peek)
+  period_name <- grep("^Period", nms, value = TRUE)
+  period_cols <- intersect(c(period_name, "Year"), nms)
+
+  # the reporting period, using the same logic as for the full file
+  period <- make_period_field(peek[, period_cols, with = FALSE])[[period_name]] |>
+    unique()
+
+  list(
+    select = c(
+      trust_parent_org_code = "Provider Parent Org Code",
+      commissioner_parent_org_code = "Commissioner Parent Org Code",
+      commissioner_org_code = "Commissioner Org Code",
+      trust = "Provider Org Code",
+      specialty = if ("Treatment Function Code" %in% nms) {
+        "Treatment Function Code"
+      } else {
+        "Treatment Function Name"
+      },
+      type = "RTT Part Description",
+      total_all = "Total All"
+    ),
+    # only includes pathways with known clock starts
+    gt = grep("^gt", nms, ignore.case = TRUE, value = TRUE),
+    period = period
+  )
+}
+
+#' Create the weights that convert the weekly count columns into counts by
+#' months waited
+#'
+#' @param gt_cols character; names of the weekly count columns, eg "Gt 01 To 02
+#'   Weeks SUM 1"
+#' @param period date; the first day of the reporting month
+#' @importFrom rlang .data
+#' @return a tibble with fields for gt (the weekly column name), months_waited
+#'   and month_weight (the proportion of that week's count that is attributed
+#'   to the months_waited bin)
+#' @noRd
+rtt_week_weights <- function(gt_cols, period) {
+  # calculate the end date of the week relative to the end of the month for
+  # the reporting period, based on the first number in the column name
+  cols <- dplyr::tibble(
+    gt = gt_cols,
+    week_end = (lubridate::ceiling_date(x = period, unit = "months") - 1) -
+      (7 * parse_first_number(gt_cols))
+  )
+
+  month_attribution_lkp(cols$week_end) |>
+    dplyr::mutate(
+      months_waited = (lubridate::month(period) -
+        lubridate::month(.data$wait_start_month)) +
+        (12 *
+          (lubridate::year(period) -
+            lubridate::year(.data$wait_start_month))),
+      months_waited = dplyr::case_when(
+        .data$months_waited == 0 ~ "<1",
+        .data$months_waited >= 24 ~ "24+",
+        .default = paste(
+          .data$months_waited,
+          .data$months_waited + 1,
+          sep = "-"
+        )
+      )
+    ) |>
+    dplyr::inner_join(
+      cols,
+      by = "week_end",
+      relationship = "many-to-many"
+    ) |>
+    dplyr::summarise(
+      month_weight = sum(.data$month_weight),
+      .by = c("gt", "months_waited")
+    )
+}
+
+#' Build one expression per months_waited bin that calculates the weighted sum
+#' of the weekly count columns falling within that bin, eg `1-2` =
+#' `Gt 04 To 05 Weeks SUM 1` * 0.43 + `Gt 05 To 06 Weeks SUM 1` * 1 + ...
+#'
+#' @param weights tibble; output of `rtt_week_weights()`
+#' @return a named list of expressions, ordered by months_waited, for use in
+#'   `dplyr::mutate()`
+#' @noRd
+rtt_bin_expressions <- function(weights) {
+  bins <- intersect(months_waited_levels, weights$months_waited)
+
+  exprs <- lapply(
+    bins,
+    function(bin) {
+      w <- weights[weights$months_waited == bin, ]
+      terms <- Map(
+        function(col, weight) call("*", as.name(col), weight),
+        w$gt,
+        w$month_weight
+      )
+      Reduce(function(x, y) call("+", x, y), unname(terms))
+    }
+  )
+
+  stats::setNames(exprs, bins)
+}
 
 #' Removes the first few rows of data if they don't belong to table (eg, they
 #' have rows of NAs in the source file)

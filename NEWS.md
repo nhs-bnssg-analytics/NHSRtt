@@ -1,3 +1,11 @@
+# NHSRtt 0.4.2
+
+* `get_rtt_data()`, `latest_rtt_date()` and `latest_orgs()` now locate the RTT files using the NHS England WordPress API when the website can't be scraped (eg when it returns a bot challenge to automated traffic, as happens on GitHub Actions). A message is shown when this happens. Scraping is still tried first.
+* `get_rtt_data()` is around 10x faster and uses around 4x less memory, with unchanged outputs (row order may differ)
+  * only the required columns are read from each csv file and rows are filtered immediately
+  * weekly counts are converted to months waited using weights calculated once per file, rather than reshaping every weekly column
+  * zip files are downloaded concurrently, then unzipped and processed one month at a time
+
 # NHSRtt 0.4.1
 
 * hotfix to ensure newly introduced NAs in raw data don't result in NAs when summed to aggregate data in `get_rtt_data()`
