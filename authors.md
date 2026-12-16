@@ -15,15 +15,15 @@
 
 ## Citation
 
-Fox S, Wood R, Blackwell R, Wellesley-Miller S, Walton N (2025).
+Fox S, Wood R, Blackwell R, Wellesley-Miller S, Walton N (2026).
 *NHSRtt: Scenario plan for future elective scenarios using public NHS
-data*. R package version 0.4.1,
+data*. R package version 0.4.2,
 <https://nhs-bnssg-analytics.github.io/NHSRtt/>.
 
     @Manual{,
       title = {NHSRtt: Scenario plan for future elective scenarios using public NHS data},
       author = {Sebastian Fox and Richard Wood and Richard Blackwell and Simon Wellesley-Miller and Neil Walton},
-      year = {2025},
-      note = {R package version 0.4.1},
+      year = {2026},
+      note = {R package version 0.4.2},
       url = {https://nhs-bnssg-analytics.github.io/NHSRtt/},
     }

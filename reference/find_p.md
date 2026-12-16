@@ -31,8 +31,8 @@ find_p(
 
 - renege_params:
 
-  numeric; proportion (0 ≤ r_(m) &leq; 1) of waiting patients reneging
-  in the m-th month of waiting, where r₂ = 0.1 refers to 10% of those in
+  numeric; proportion (0 ≤ r_(m) ≤ 1) of waiting patients reneging in
+  the m-th month of waiting, where r₂ = 0.1 refers to 10% of those in
   the second month of waiting reneging.
 
 - mu_1:

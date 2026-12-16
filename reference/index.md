@@ -50,15 +50,11 @@
   from the latest available RTT file
 - [`latest_rtt_date()`](https://nhs-bnssg-analytics.github.io/NHSRtt/reference/latest_rtt_date.md)
   : Returns the date of the latest available data
-- [`latest_rtt_file()`](https://nhs-bnssg-analytics.github.io/NHSRtt/reference/latest_rtt_file.md)
-  : Returns the url for the latest available file
 - [`month_attribution_lkp()`](https://nhs-bnssg-analytics.github.io/NHSRtt/reference/month_attribution_lkp.md)
   : creates table of weights to apply to dates that represent the end of
   a week. These weights correspond tot he proportion of that week's
   counts that fall into the month that the "week end date" occurs, and
   the proportion of the counts that fall into the previous month
-- [`obtain_links()`](https://nhs-bnssg-analytics.github.io/NHSRtt/reference/obtain_links.md)
-  : Identify links within a given url
 - [`optimise_capacity()`](https://nhs-bnssg-analytics.github.io/NHSRtt/reference/optimise_capacity.md)
   : Optimise the capacity profile for projections
 - [`optimise_steady_state()`](https://nhs-bnssg-analytics.github.io/NHSRtt/reference/optimise_steady_state.md)

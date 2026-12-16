@@ -9,6 +9,7 @@ package.
 The following libraries are needed for this vignette:
 
 ``` r
+
 library(NHSRtt)
 library(dplyr)
 library(ggplot2)
@@ -25,6 +26,7 @@ performed here because the purpose of this vignette is simply to show
 how to create animations.
 
 ``` r
+
 max_months_waited <- 12
 calibration_periods <- 24
 seed <- 599
@@ -37,6 +39,7 @@ The calibration data are created and passed to the
 function.
 
 ``` r
+
 referrals <- create_dummy_data(
   type = "referral",
   max_months_waited = max_months_waited,
@@ -85,6 +88,7 @@ treatments (completed pathways) and incomplete pathways for 1 time
 period.
 
 ``` r
+
 timesteps <- 24
 
 # this function helps with repeated data manipulation; it contains the ts
@@ -139,6 +143,7 @@ This is repeated for the number of treatments and the incomplete
 pathways.
 
 ``` r
+
 projection_complete <- completes |> 
   summarise(
     value = sum(treatments),
@@ -174,6 +179,7 @@ combined with lower completed pathways. The less severe scenarios would
 be the opposite.
 
 ``` r
+
 
 # most severe (severe_1)
 
@@ -254,6 +260,7 @@ The inputs are passed to the
 function.
 
 ``` r
+
 severe_1_projections <- apply_params_to_projections(
   capacity_projections = severe_1_treatments,
   referrals_projections = severe_1_referrals,
@@ -319,6 +326,7 @@ outputs better. These sections give some useful code for styling the
 data used in bespoke analysis.
 
 ``` r
+
 pal_bands <- c(
   'Middle' = '#6baed6',
   'Inner' = '#08519c',
@@ -400,6 +408,7 @@ bind_rows(
 A similar set of charts can be made for the waiting list projections.
 
 ``` r
+
 bind_rows(
   mild_1_projections,
   mild_2_projections,
@@ -497,6 +506,7 @@ bind_rows(
 This can also be displayed as a rolling animation.
 
 ``` r
+
 bind_rows(
   mild_1_projections,
   mild_2_projections,

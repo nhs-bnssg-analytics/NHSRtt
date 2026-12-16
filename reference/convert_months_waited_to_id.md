@@ -23,6 +23,7 @@ convert_months_waited_to_id(months_waited, max_months_waited)
 ## Examples
 
 ``` r
+
 mnths_waited <- c("<1", "1-2", "2-3", "3-4", "4-5", "5+")
 convert_months_waited_to_id(
   months_waited = mnths_waited,

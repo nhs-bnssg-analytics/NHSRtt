@@ -1,6 +1,7 @@
 # Creating and validating a model
 
 ``` r
+
 library(NHSRtt)
 library(dplyr)
 library(tidyr)
@@ -49,6 +50,7 @@ period.
 
 ``` r
 
+
 calibration_start <- as.Date("2023-05-01")
 calibration_end <- as.Date("2024-04-30")
 validation_start <- calibration_end + 1
@@ -76,12 +78,14 @@ depending on the analysis of interest.
 
 ``` r
 
+
 monthly_rtt <- NHSRtt::get_rtt_data(
   date_start = calibration_start,
   date_end = validation_end,
   trust_codes = analysis_trust, # the trust we are interested in
   show_progress = FALSE # can change this to TRUE to see progress
 )
+#> Couldn't scrape the RTT web pages (HTTP 202 from https://www.england.nhs.uk/statistics/statistical-work-areas/rtt-waiting-times/); locating files with the WordPress API instead.
 ```
 
 Here is what the first 15 rows of data for the monthly_rtt object looks
@@ -90,25 +94,25 @@ like when it comes out of the
 function (this may change if this is run on a different date as the data
 update monthly on the live website):
 
-| trust_parent_org_code | commissioner_parent_org_code | commissioner_org_code | trust | specialty | period     | months_waited | type       |     value |
-|:----------------------|:-----------------------------|:----------------------|:------|:----------|:-----------|:--------------|:-----------|----------:|
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | \<1           | Incomplete | 0.0000000 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 1-2           | Incomplete | 2.0000000 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 2-3           | Incomplete | 0.0000000 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 3-4           | Incomplete | 0.0000000 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 4-5           | Incomplete | 1.0000000 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 5-6           | Incomplete | 0.0000000 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 6-7           | Incomplete | 0.5714286 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 7-8           | Incomplete | 0.4285714 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 8-9           | Incomplete | 0.0000000 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 9-10          | Incomplete | 0.0000000 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 10-11         | Incomplete | 0.0000000 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 11-12         | Incomplete | 0.0000000 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 12-13         | Incomplete | 0.0000000 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 13-14         | Incomplete | 0.0000000 |
-| QHG                   | NA                           | 13Q                   | RC9   | C_100     | 2024-10-01 | 14-15         | Incomplete | 0.0000000 |
+| trust_parent_org_code | commissioner_parent_org_code | commissioner_org_code | trust | specialty | period | months_waited | type | value |
+|:---|:---|:---|:---|:---|:---|:---|:---|---:|
+| QHG | NA | 13Q | RC9 | C_100 | 2024-10-01 | \<1 | Incomplete | 0.0000000 |
+| QHG | NA | 13Q | RC9 | C_101 | 2024-10-01 | \<1 | Complete | 0.0000000 |
+| QHG | NA | 13Q | RC9 | C_110 | 2024-10-01 | \<1 | Complete | 0.0000000 |
+| QHG | NA | 13Q | RC9 | C_110 | 2024-10-01 | \<1 | Incomplete | 0.0000000 |
+| QHG | NA | 13Q | RC9 | C_120 | 2024-10-01 | \<1 | Incomplete | 0.0000000 |
+| QHG | NA | 13Q | RC9 | C_130 | 2024-10-01 | \<1 | Incomplete | 1.0000000 |
+| QHG | NA | 13Q | RC9 | C_140 | 2024-10-01 | \<1 | Incomplete | 0.4285714 |
+| QHG | NA | 13Q | RC9 | C_160 | 2024-10-01 | \<1 | Complete | 0.0000000 |
+| QHG | NA | 13Q | RC9 | C_301 | 2024-10-01 | \<1 | Incomplete | 0.0000000 |
+| QHG | NA | 13Q | RC9 | C_320 | 2024-10-01 | \<1 | Incomplete | 0.0000000 |
+| QHG | NA | 13Q | RC9 | C_330 | 2024-10-01 | \<1 | Incomplete | 1.0000000 |
+| QHG | NA | 13Q | RC9 | C_340 | 2024-10-01 | \<1 | Incomplete | 0.0000000 |
+| QHG | NA | 13Q | RC9 | C_400 | 2024-10-01 | \<1 | Incomplete | 0.0000000 |
+| QHG | NA | 13Q | RC9 | C_502 | 2024-10-01 | \<1 | Incomplete | 1.0000000 |
+| QHG | NA | 13Q | RC9 | C_999 | 2024-10-01 | \<1 | Complete | 1.0000000 |
 
-Example data set following the download from the NHS website.
+Example data set following the download from the NHS website. {.table}
 
 For the purposes of this vignette, where we are performing the analysis
 on all activity (rather than by specialty), we aggregate the data
@@ -127,6 +131,7 @@ here takes five steps:
     dataset
 
 ``` r
+
 monthly_rtt <- monthly_rtt |> 
   mutate(
     months_waited_id = convert_months_waited_to_id(
@@ -166,7 +171,7 @@ monthly_rtt <- monthly_rtt |>
 | RC9   | 2023-09-01 | Complete |                0 | 8326.857 |         5 |
 | RC9   | 2023-10-01 | Complete |                0 | 9026.286 |         6 |
 
-Example few records from the monthly_rtt object.
+Example few records from the monthly_rtt object. {.table}
 
 The data need to be in a specific format (as described by the function
 documentation) for the functions to work.
@@ -183,6 +188,7 @@ Here, we split the data out again into three objects (completes,
 incompletes and referrals)
 
 ``` r
+
 
 calibration_period <- monthly_rtt |>
   filter(
@@ -237,9 +243,10 @@ referrals <- calibration_period |>
 |        11 |     37422 |
 |        12 |     36730 |
 
-Example referrals data set.
+Example referrals data set. {.table}
 
 ``` r
+
 completes <- calibration_period |>
   filter(
     type == "Complete"
@@ -269,9 +276,10 @@ completes <- calibration_period |>
 |        11 |                0 |   8662.571 |
 |        12 |                0 |   8489.714 |
 
-Example completes data set.
+Example completes data set. {.table}
 
 ``` r
+
 incompletes <- calibration_period |>
   filter(
     type == "Incomplete"
@@ -301,7 +309,7 @@ incompletes <- calibration_period |>
 |        11 |                0 |    32260.29 |
 |        12 |                0 |    30302.00 |
 
-Example completes data set.
+Example completes data set. {.table}
 
 ## Generating the model parameters
 
@@ -315,6 +323,7 @@ these are under-reported referrals and redistribute these to referrals.
 This is done by setting the `redistribute_m0_reneges` to TRUE.
 
 ``` r
+
 params <- calibrate_capacity_renege_params(
   referrals = referrals,
   completes = completes,
@@ -350,7 +359,7 @@ params <- calibrate_capacity_renege_params(
 
 The structure of the output from the
 [`calibrate_capacity_renege_params()`](https://nhs-bnssg-analytics.github.io/NHSRtt/reference/calibrate_capacity_renege_params.md)
-function.
+function. {.table}
 
 The renege parameter is a ratio of the mean number of patients that
 renege from the stock compared with the mean number entering the stock
@@ -377,6 +386,7 @@ To create these data we take the full dataset we created earlier and
 filter for the validation time period.
 
 ``` r
+
 
 validation_period <- monthly_rtt |>
   filter(
@@ -465,13 +475,14 @@ incompletes_at_t0 <- validation_period |>
 Example of the structure of the incomplete pathways at t=0 that gets
 passed into the
 [`apply_params_to_projections()`](https://nhs-bnssg-analytics.github.io/NHSRtt/reference/apply_params_to_projections.md)
-function.
+function. {.table}
 
 The data are then passed to
 [`apply_params_to_projections()`](https://nhs-bnssg-analytics.github.io/NHSRtt/reference/apply_params_to_projections.md)
 which provides a full table of stocks at each time step.
 
 ``` r
+
 validation_performance <- apply_params_to_projections(
   capacity_projections = validation_capacity,
   referrals_projections = validation_referrals,
@@ -506,12 +517,13 @@ validation_performance <- apply_params_to_projections(
 
 Example of the outputs from the
 [`apply_params_to_projections()`](https://nhs-bnssg-analytics.github.io/NHSRtt/reference/apply_params_to_projections.md)
-function.
+function. {.table}
 
 The mean absolute percentage error (mape) can then be calculated from
 this.
 
 ``` r
+
 # calculate mean absolute percentage error
 # 1. calculate observed incompletes by months waited and period
 observed_incompletes <- validation_period |> 
@@ -564,6 +576,7 @@ print(mape)
 The mean absolute error (mae) can also be calculated:
 
 ``` r
+
 mae <- observed_incompletes |> 
   left_join(
     estimated_incompletes,
@@ -606,6 +619,7 @@ The three scenarios are:
 3.  using a timeseries method (TBATS) to forecast referrals and capacity
 
 ``` r
+
 
 ## Scenario 1 data 
 
@@ -745,6 +759,7 @@ total.
 ![](rtt-pipeline_files/figure-html/tbats-visualisation-1.png)
 
 ``` r
+
 # obtain and manipulate tbats data
 additional_start <- calibration_start %m-% months(6)
 additional_end <- calibration_start - 1
@@ -783,6 +798,7 @@ additional_monthly_rtt <- NHSRtt::get_rtt_data(
       min(monthly_rtt$period), period
     ) %/% months(1)) + 1
   )
+#> Couldn't scrape the RTT web pages (HTTP 202 from https://www.england.nhs.uk/statistics/statistical-work-areas/rtt-waiting-times/); locating files with the WordPress API instead.
 
 tbats_monthly_rtt <- bind_rows(
   additional_monthly_rtt,
@@ -853,6 +869,7 @@ For each scenario, the data are passed to the
 function and then appended to each other.
 
 ``` r
+
  scenario_1_projections <- apply_params_to_projections(
   capacity_projections = scenario_1_capacity,
   referrals_projections = scenario_1_referrals,
@@ -922,11 +939,12 @@ Here is a sample of the projection data:
 |        20 |                8 |  8724.919 | Scenario 1 |
 |        20 |                9 |  8966.015 | Scenario 1 |
 
-A sample of the projections object.
+A sample of the projections object. {.table}
 
 We need to attach the date onto the data to help visualising it:
 
 ``` r
+
 
 date_lkp <- dplyr::tibble(
   period = seq(
@@ -957,6 +975,7 @@ to visualise how incomplete pathways change by the number of months
 waited over the projection period:
 
 ``` r
+
 
 monthly_rtt |> 
   filter(

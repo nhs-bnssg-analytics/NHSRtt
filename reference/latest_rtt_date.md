@@ -24,5 +24,6 @@ the latest date of available data
 
 ``` r
 latest_rtt_date()
-#> [1] "2025-09-30"
+#> Couldn't scrape the RTT web pages (HTTP 202 from https://www.england.nhs.uk/statistics/statistical-work-areas/rtt-waiting-times/); locating files with the WordPress API instead.
+#> [1] "2026-10-31"
 ```
